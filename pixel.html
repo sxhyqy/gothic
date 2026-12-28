@@ -1,0 +1,264 @@
+{"version":1,"title":"图片转 rlap 像素代码","summary":"纯本地演示工具：将手机里的透明底 PNG 或图片缩小并合并同色块，一键生成单行 KaTeX \\rlap 零宽叠层像素代码。"}
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>图片转 rlap 像素代码</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  :root{
+    --bg:#faf6f4;
+    --card:#ffffff;
+    --ink:#261e20;
+    --muted:#7d6e72;
+    --line:#e3d6d8;
+    --accent:#7a1c24;
+    --gold:#a88a5a;
+  }
+  body{
+    min-height:100vh;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+    padding:16px 14px 28px;display:flex;flex-direction:column;align-items:center;gap:14px;
+  }
+  .wrap{width:100%;max-width:440px;display:flex;flex-direction:column;gap:12px}
+  h1{font-size:17px;letter-spacing:1.5px;color:var(--accent);text-align:center}
+  .sub{font-size:11.5px;color:var(--muted);text-align:center;margin-top:-6px}
+  .card{
+    background:var(--card);border:1.5px solid var(--line);border-radius:12px;
+    padding:13px 14px;display:flex;flex-direction:column;gap:10px;
+    box-shadow:0 4px 14px rgba(60,30,35,.05);
+  }
+  .upload-btn{
+    display:flex;align-items:center;justify-content:center;gap:8px;
+    width:100%;padding:11px;border-radius:9px;
+    border:1.5px dashed var(--accent);background:#fdf5f6;color:var(--accent);
+    font-size:13px;font-weight:700;cursor:pointer;
+  }
+  input[type=file]{display:none}
+  .ctrl{display:flex;flex-direction:column;gap:4px}
+  .ctrl-row{display:flex;justify-content:space-between;align-items:center;font-size:12px}
+  .ctrl-row span:last-child{color:var(--accent);font-weight:700;font-family:ui-monospace,monospace}
+  input[type=range]{width:100%;accent-color:var(--accent)}
+  .preview-box{
+    display:flex;align-items:center;justify-content:center;min-height:150px;
+    border-radius:9px;border:1px solid var(--line);padding:12px;
+    background:repeating-conic-gradient(#efeae8 0% 25%,#ffffff 0% 50%) 50% / 14px 14px;
+    position:relative;overflow:hidden;
+  }
+  .preview-box.dark{
+    background:repeating-conic-gradient(#1f191b 0% 25%,#141012 0% 50%) 50% / 14px 14px;
+  }
+  canvas{
+    image-rendering:pixelated;image-rendering:crisp-edges;
+    max-width:100%;max-height:200px;width:auto;height:auto;
+  }
+  .bg-toggle{
+    position:absolute;right:8px;top:8px;font-size:10.5px;
+    border:1px solid #c9b9bc;background:rgba(255,255,255,.9);color:#3a2d30;
+    padding:3px 7px;border-radius:999px;cursor:pointer;
+  }
+  .stats{font-size:11.5px;color:var(--muted);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+  .stats b{color:var(--ink)}
+  textarea{
+    width:100%;height:110px;border:1.5px solid var(--line);border-radius:9px;
+    padding:9px;font-size:11px;line-height:1.45;color:#332629;background:#fbf8f7;
+    font-family:ui-monospace,Menlo,monospace;resize:vertical;word-break:break-all;
+  }
+  .btn-row{display:flex;gap:8px}
+  button.primary{
+    flex:1;padding:10px;border:none;border-radius:9px;
+    background:var(--accent);color:#fff7f8;font-size:13px;font-weight:700;cursor:pointer;
+  }
+  button.ghost{
+    padding:10px 14px;border:1.5px solid var(--line);border-radius:9px;
+    background:#fff;color:var(--ink);font-size:12.5px;font-weight:600;cursor:pointer;
+  }
+  .toast{font-size:11.5px;color:#2f6b56;text-align:center;min-height:16px}
+  .empty{font-size:12px;color:#99898d}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>图片转 \rlap 像素代码</h1>
+    <div class="sub">自动合并同行相近色块 · 零外链 KaTeX 专用</div>
+
+    <div class="card">
+      <label class="upload-btn" for="fileInput">＋ 从相册选择图片（推荐透明底 PNG）</label>
+      <input type="file" id="fileInput" accept="image/*">
+
+      <div class="ctrl">
+        <div class="ctrl-row"><span>网格宽度（越大越精细，建议 20～32）</span><span id="wVal">24 px</span></div>
+        <input type="range" id="gridW" min="12" max="44" step="1" value="24">
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-row"><span>单格大小（pt）</span><span id="pVal">2.0 pt</span></div>
+        <input type="range" id="pxPt" min="1" max="4" step="0.5" value="2">
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-row"><span>色彩合并容差（越大代码越短）</span><span id="cVal">18</span></div>
+        <input type="range" id="tol" min="0" max="55" step="1" value="18">
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-row"><span>透明忽略阈值（跳过极淡杂边）</span><span id="aVal">90</span></div>
+        <input type="range" id="alphaTh" min="1" max="220" step="5" value="90">
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="preview-box" id="pvBox">
+        <button type="button" class="bg-toggle" id="bgToggle">深色底</button>
+        <canvas id="cv" style="display:none"></canvas>
+        <div class="empty" id="emptyTip">选一张图片后这里会显示像素预览</div>
+      </div>
+      <div class="stats">
+        <span>尺寸：<b id="stDim">-</b></span>
+        <span>色块数：<b id="stBlocks">0</b></span>
+        <span>字符数：<b id="stLen">0</b></span>
+      </div>
+      <textarea id="out" readonly placeholder="生成的单行 $$...$$ KaTeX 代码会出现在这里"></textarea>
+      <div class="btn-row">
+        <button type="button" class="primary" id="copyBtn">一键复制代码</button>
+        <button type="button" class="ghost" id="regenBtn">重算</button>
+      </div>
+      <div class="toast" id="toast"></div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const fileInput = $('fileInput');
+  const gridW = $('gridW');
+  const pxPt = $('pxPt');
+  const tol = $('tol');
+  const alphaTh = $('alphaTh');
+  const cv = $('cv');
+  const ctx = cv.getContext('2d', { willReadFrequently: true });
+  const out = $('out');
+  const toast = $('toast');
+  let loadedImg = null;
+
+  function toHex(r, g, b){
+    return '#' + [r, g, b].map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
+  }
+  function colorDist(a, b){
+    const dr = a[0] - b[0], dg = a[1] - b[1], db = a[2] - b[2];
+    return Math.sqrt(dr * dr + dg * dg + db * db);
+  }
+  function fmtPt(n){
+    return Number.isInteger(n) ? String(n) : String(Number(n.toFixed(2)));
+  }
+
+  function process(){
+    $('wVal').textContent = gridW.value + ' px';
+    $('pVal').textContent = Number(pxPt.value).toFixed(1) + ' pt';
+    $('cVal').textContent = tol.value;
+    $('aVal').textContent = alphaTh.value;
+    if(!loadedImg) return;
+
+    const tw = Number(gridW.value);
+    const ratio = loadedImg.naturalHeight / Math.max(1, loadedImg.naturalWidth);
+    const th = Math.max(1, Math.min(56, Math.round(tw * ratio)));
+    const pt = Number(pxPt.value);
+    const t = Number(tol.value);
+    const aMin = Number(alphaTh.value);
+
+    const off = document.createElement('canvas');
+    off.width = tw; off.height = th;
+    const octx = off.getContext('2d', { willReadFrequently: true });
+    octx.clearRect(0, 0, tw, th);
+    octx.drawImage(loadedImg, 0, 0, tw, th);
+    const data = octx.getImageData(0, 0, tw, th).data;
+
+    // Draw scaled crisp preview
+    const scale = Math.max(4, Math.floor(240 / Math.max(tw, th)));
+    cv.width = tw * scale; cv.height = th * scale;
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    cv.style.display = 'block';
+    $('emptyTip').style.display = 'none';
+
+    const totalH = th * pt;
+    const totalW = tw * pt;
+    const parts = [`\\rlap{\\color{#000000}{\\rule[0pt]{0pt}{${fmtPt(totalH)}pt}}}`];
+    let blockCount = 0;
+
+    for(let y = 0; y < th; y++){
+      const yPt = (th - 1 - y) * pt;
+      let x = 0;
+      while(x < tw){
+        const i = (y * tw + x) * 4;
+        const a = data[i + 3];
+        if(a < aMin){ x++; continue; }
+        const base = [data[i], data[i + 1], data[i + 2]];
+        let sumR = base[0], sumG = base[1], sumB = base[2], cnt = 1;
+        let runEnd = x + 1;
+        while(runEnd < tw){
+          const j = (y * tw + runEnd) * 4;
+          if(data[j + 3] < aMin) break;
+          const cur = [data[j], data[j + 1], data[j + 2]];
+          if(colorDist(base, cur) > t) break;
+          sumR += cur[0]; sumG += cur[1]; sumB += cur[2]; cnt++;
+          runEnd++;
+        }
+        const hex = toHex(sumR / cnt, sumG / cnt, sumB / cnt);
+        ctx.fillStyle = hex;
+        ctx.fillRect(x * scale, y * scale, cnt * scale, scale);
+
+        const xPt = x * pt;
+        const wPt = cnt * pt;
+        const hs = xPt > 0 ? `\\hspace{${fmtPt(xPt)}pt}` : '';
+        parts.push(`\\rlap{${hs}\\color{${hex}}{\\rule[${fmtPt(yPt)}pt]{${fmtPt(wPt)}pt}{${fmtPt(pt)}pt}}}`);
+        blockCount++;
+        x = runEnd;
+      }
+    }
+    parts.push(`\\hspace{${fmtPt(totalW)}pt}`);
+    const code = `$$${parts.join('')}$$`;
+    out.value = code;
+    $('stDim').textContent = `${tw}×${th}`;
+    $('stBlocks').textContent = String(blockCount);
+    $('stLen').textContent = String(code.length);
+  }
+
+  fileInput.addEventListener('change', e => {
+    const f = e.target.files && e.target.files[0];
+    if(!f) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      const img = new Image();
+      img.onload = () => {
+        loadedImg = img;
+        toast.textContent = '';
+        process();
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(f);
+  });
+
+  [gridW, pxPt, tol, alphaTh].forEach(el => el.addEventListener('input', process));
+  $('regenBtn').addEventListener('click', process);
+  $('bgToggle').addEventListener('click', () => {
+    const dark = $('pvBox').classList.toggle('dark');
+    $('bgToggle').textContent = dark ? '浅色底' : '深色底';
+  });
+
+  $('copyBtn').addEventListener('click', () => {
+    if(!out.value){ toast.textContent = '先选一张图片生成代码～'; return; }
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(out.value).then(()=>{
+        toast.textContent = '已复制！直接粘贴发给我就行～';
+      }).catch(()=>{
+        out.select(); document.execCommand('copy');
+        toast.textContent = '已复制！直接粘贴发给我就行～';
+      });
+    }else{
+      out.select(); document.execCommand('copy');
+      toast.textContent = '已复制！直接粘贴发给我就行～';
+    }
+  });
+})();
+</script>
+</body>
+</html>
